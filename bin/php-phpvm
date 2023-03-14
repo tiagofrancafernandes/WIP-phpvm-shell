@@ -1,0 +1,14 @@
+#!/bin/bash
+
+PHPVM_DIR="${PHPVM_DIR:-${HOME}/.phpvm}"
+PHP_SCRIPT_RUNNER_VERSION=${PHP_SCRIPT_RUNNER_VERSION:-'7.4'}
+# ="${PHPVM_DIR:-${HOME}/.phpvm}"
+PHP_SCRIPT_RUNNER_PATH="${PHPVM_DIR}/php/php${PHP_SCRIPT_RUNNER_VERSION}/php"
+
+getPhpVersionToUse()
+{
+    echo "";
+}
+
+echo ${PHP_SCRIPT_RUNNER_VERSION}
+echo ${PHP_SCRIPT_RUNNER_PATH}

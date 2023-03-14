@@ -1,0 +1,388 @@
+#!/usr/bin/env php
+<?php
+
+namespace PHPVM\Files;
+
+use Exception;
+
+class PHPVMConfigInfo
+{
+    protected static $ymlFiles = [
+        '.phpvm.yaml',
+        '.phpvm.yml',
+        'phpvm.yaml',
+        'phpvm.yml',
+    ];
+
+    /**
+     * @var string $pwd
+     */
+    protected $pwd;
+
+    /**
+     * @var string $filePath
+     */
+    protected $filePath;
+
+    /**
+     * @var boolean $debug
+     */
+    protected $debug = false;
+
+    public function __construct($dirToStart = \null)
+    {
+        $this->setPwd($dirToStart);
+
+        $this->setFilePath();
+        $this->debug = (bool) static::getEnv('PHPVM_DEBUG_ON');
+    }
+
+    /**
+     * function make
+     *
+     * @param ?string $dirToStart
+     *
+     * @return PHPVMConfigInfo
+     */
+    public static function make($dirToStart = \null)
+    {
+        return new static($dirToStart);
+    }
+
+    /**
+     * function static::getEnv
+     *
+     * @param string $key, $default = null
+     *
+     * @return mixed
+     */
+    public static function getEnv($key, $default = null)
+    {
+        if (!$key || !\is_string($key) || !trim($key)) {
+            return null;
+        }
+
+        $value = isset($_SERVER[$key]) ? $_SERVER[$key] : getenv($key);
+
+        if ($value === false) {
+            return $default;
+        }
+
+        switch ($value) {
+            case 'false':
+            case 'FALSE':
+                return false;
+                break;
+
+            case 'true':
+            case 'TRUE':
+                return false;
+                break;
+
+            default:
+                return $default;
+                break;
+        }
+    }
+
+    /**
+     * function getFilePath
+     *
+     * @return ?string
+     */
+    public function getFilePath()
+    {
+        return $this->filePath;
+    }
+
+    /**
+     * function getActions
+     *
+     * @return array
+     */
+    public function getActions()
+    {
+        return [
+            'getFilePath' => 'getFilePath',
+            'getActions' => 'getActions',
+            'debug' => 'debug',
+            'getPwd' => 'getPwd',
+            'getData' => 'getData',
+            'allData' => 'getData',
+            'getDataAsJson' => 'getDataAsJson',
+            'asJson' => 'getDataAsJson',
+            'getPhpVersion' => 'getPhpVersion',
+            'phpVersion' => 'getPhpVersion',
+            'php-version' => 'getPhpVersion',
+            'getEnv' => 'getEnv',
+            'env' => 'getEnv',
+            'getPhpInfo' => 'getPhpInfo',
+            'phpInfo' => 'getPhpInfo',
+            'php' => 'getPhpInfo',
+            'getComposerInfo' => 'getComposerInfo',
+            'composerInfo' => 'getComposerInfo',
+            'composer' => 'getComposerInfo',
+            'getComposerVersion' => 'getComposerVersion',
+            'composerVersion' => 'getComposerVersion',
+        ];
+    }
+
+    /**
+     * function setPwd
+     *
+     * @param ?string $dirToStart
+     *
+     * @return ?string
+     */
+    public function setPwd($dirToStart = \null)
+    {
+        $pwdEnv = static::getEnv('CWD');
+        $dirToStart = $dirToStart ? $dirToStart : $pwdEnv;
+
+        $dirToStart = $dirToStart ? $dirToStart : $this->pwd;
+
+        return $this->pwd = $dirToStart;
+    }
+
+    /**
+     * function debug
+     *
+     * @return boolean
+     */
+    public function debug()
+    {
+        return (bool) $this->debug;
+    }
+
+    /**
+     * function getPwd
+     *
+     * @return ?string
+     */
+    public function getPwd()
+    {
+        return $this->pwd;
+    }
+
+    /**
+     * function setFilePath
+     *
+     * @param ?string $filePath
+     *
+     * @return void
+     */
+    public function setFilePath($filePath = \null)
+    {
+        if ($filePath && \file_exists($filePath)) {
+            $this->filePath = $filePath;
+            return;
+        }
+
+        if ($this->getFilePath()) {
+            return;
+        }
+
+        $yamlFileEnv = static::getEnv('PHPVM_FILE');
+        $ymlFilePath = $yamlFileEnv ? $yamlFileEnv : null;
+
+        foreach (static::$ymlFiles as $fileName) {
+            $fullYamlFilePath = "{$this->getPwd()}/{$fileName}";
+
+            if ($ymlFilePath) {
+                continue;
+            }
+
+            if (file_exists($fullYamlFilePath)) {
+                $ymlFilePath = $fullYamlFilePath;
+                continue;
+            }
+        }
+
+        if ($ymlFilePath) {
+            if (!is_string($ymlFilePath)) {
+                if (!$this->debug()) {
+                    return;
+                }
+
+                throw new \Exception("Invalid file:\n '{$ymlFilePath}'", 1);
+            }
+
+            if (!file_exists($ymlFilePath)) {
+                if (!$this->debug()) {
+                    return;
+                }
+
+                throw new \Exception("File not exists:\n '{$ymlFilePath}'", 1);
+            }
+        }
+
+        $this->filePath = $ymlFilePath ? $ymlFilePath : \null;
+    }
+
+    /**
+     * @param ?string $ymlFilePath
+     *
+     * @return array
+     */
+    public function getData($ymlFilePath = \null)
+    {
+        $ymlFilePath = $ymlFilePath ? $ymlFilePath : $this->getFilePath();
+
+        if (!is_string($ymlFilePath) || !file_exists($ymlFilePath)) {
+            return [];
+        }
+
+        try {
+            $ymlContent = \file_get_contents($ymlFilePath);
+
+            return (array) yaml_parse($ymlContent);
+        } catch (\Throwable $th) {
+            if ($this->debug) {
+                throw $th;
+            }
+
+            return [];
+        }
+    }
+    /**
+     * @param ?string $ymlFilePath
+     *
+     * @return string
+     */
+    public function getDataAsJson($ymlFilePath = \null)
+    {
+        return \json_encode($this->getData($ymlFilePath));
+    }
+
+    /**
+     * function arrayGet
+     *
+     * @param array $array
+     * @param int|string $key, $defaultValue
+     * @param mixed $defaultValue
+     *
+     * @return mixed
+     */
+    public static function arrayGet($array, $notation, $defaultValue = \null)
+    {
+        if (!\is_array($array) || !\is_string($notation)) {
+            return $defaultValue;
+        }
+
+        foreach (explode('.', $notation) as $key) {
+            if (!array_key_exists($key, $array)) {
+                return $defaultValue;
+            }
+
+            $array = isset($array[$key]) ? $array[$key] : $defaultValue;
+        }
+
+        return $array;
+    }
+
+    /**
+     * function getPhpVersion
+     *
+     * @param
+     * @return ?string
+     */
+    public function getPhpVersion()
+    {
+        return static::arrayGet($this->getData(), 'php.version');
+    }
+
+    /**
+     * function getPhpInfo
+     *
+     * @param
+     * @return ?string
+     */
+    public function getPhpInfo()
+    {
+        return static::arrayGet($this->getData(), 'php');
+    }
+
+    /**
+     * function getComposerInfo
+     *
+     * @param
+     * @return ?string
+     */
+    public function getComposerInfo()
+    {
+        return static::arrayGet($this->getData(), 'composer');
+    }
+
+    /**
+     * function getComposerVersion
+     *
+     * @param
+     * @return ?string
+     */
+    public function getComposerVersion()
+    {
+        return static::arrayGet($this->getData(), 'composer.version');
+    }
+
+    /**
+     * function outActionAsString
+     *
+     * @param PHPVMConfigInfo $phpvmConfig
+     * @param string $action
+     * @param array $params
+     *
+     * @return string
+     */
+    public static function outActionAsString($phpvmConfig, $action, $params = [])
+    {
+        if (!$phpvmConfig || !($phpvmConfig instanceof PHPVMConfigInfo)) {
+            die('');
+        }
+
+        $action = \is_string($action) && \trim($action) ? \trim($action) : 'getData';
+
+        $actions = $phpvmConfig->getActions();
+
+        if (!\in_array($action, \array_keys($actions))) {
+            if ($phpvmConfig->debug()) {
+                throw new \Exception("Invalid action: '{$action}'");
+            }
+
+            die('');
+        }
+        // $params //TODO
+
+        try {
+            $method = $actions[$action];
+            $result = $phpvmConfig->{$method}($params);
+
+            if (\is_array($result)) {
+                die(\json_encode($result));
+            }
+
+            die((string) $result);
+        } catch (\Throwable $th) {
+            if ($phpvmConfig->debug()) {
+                throw $th;
+            }
+
+            die('');
+        }
+    }
+}
+
+$phpvmConfig = PHPVMConfigInfo::make(\getcwd());
+$action = isset($argv[1]) && \is_string($argv[1]) && \trim($argv[1]) ? \trim($argv[1]) : 'getData';
+$phpvmConfig->outActionAsString($phpvmConfig, $action, []);
+
+// Usage
+// PHPVMConfigInfo|getPhpVersion|getPHPVMConfigInfo
+
+/*
+    ./core/files/PHPVMConfigInfo
+    ./core/files/PHPVMConfigInfo composer
+    ./core/files/PHPVMConfigInfo composerVersion
+    ./core/files/PHPVMConfigInfo php-version
+    ./core/files/PHPVMConfigInfo phpVersion
+    ./core/files/PHPVMConfigInfo php
+*/
