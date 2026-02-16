@@ -1,14 +1,239 @@
 #!/bin/bash
 
+### WIP
+### WIP
+### WIP
+### WIP
+### WIP
+### TODO: read .phpvmrc file and validate version
+
+__now() {
+    echo -n $(date +%Y-%m-%d\T%H-%M-%S%S\Z);
+}
+
+__DIR__=$(dirname "$(readlink -f $0)")
+SOURCE_BASE_DIR=$(realpath "${__DIR__}/..")
 PHPVM_DIR="${PHPVM_DIR:-${HOME}/.phpvm}"
-PHP_SCRIPT_RUNNER_VERSION=${PHP_SCRIPT_RUNNER_VERSION:-'7.4'}
-# ="${PHPVM_DIR:-${HOME}/.phpvm}"
+CONFIG_FILE_NAME=.phpvmrc
+HOME_PHPVMRC_FILE_PATH="${HOME}/${CONFIG_FILE_NAME}"
+
+find_phpvmrc() {
+    local dir="$PWD"
+
+    ## walk upwards until root
+    while [[ "$dir" != "/" ]]; do
+        if [[ -f "$dir/$CONFIG_FILE_NAME" ]]; then
+            echo "$dir/$CONFIG_FILE_NAME"
+            return 0
+        fi
+        dir="$(dirname "$dir")"
+    done
+
+    return 1
+}
+
+read_phpvmrc_version() {
+    local file="$1"
+    local version
+
+    ## remove spaces and newline
+    version="$(tr -d '[:space:]' < "$file")"
+
+    ## validate allowed versions
+    if [[ "$version" =~ ^(5\.6|7\.[0-4]|8\.[0-5])$ ]]; then
+        echo "$version"
+        return 0
+    else
+        echo "Invalid version in $file: $version" >&2
+        exit 1
+    fi
+}
+
+## 1️⃣ absolute priority: explicit variable
+if [[ -n "$PHPVMRC_FILE_PATH" ]]; then
+    if [[ ! -f "$PHPVMRC_FILE_PATH" ]]; then
+        echo "File defined in PHPVMRC_FILE_PATH does not exist: $PHPVMRC_FILE_PATH" >&2
+        exit 1
+    fi
+
+## 2️⃣ search from current working directory
+else
+    PHPVMRC_FILE_PATH="$(find_phpvmrc)"
+
+    ## 3️⃣ fallback: ~/.phpvmrc
+    if [[ -z "$PHPVMRC_FILE_PATH" && -f "$HOME_PHPVMRC_FILE_PATH" ]]; then
+        PHPVMRC_FILE_PATH="$HOME_PHPVMRC_FILE_PATH"
+    fi
+fi
+
+## only use .phpvmrc if version was not passed inline
+if [[ -z "$PHPVM_PHP_VERSION" || "$PHPVM_PHP_VERSION" = "phpvmrc" ]]; then
+    if [[ -n "$PHPVMRC_FILE_PATH" ]]; then
+        PHPVM_PHP_VERSION="$(read_phpvmrc_version "$PHPVMRC_FILE_PATH")"
+    fi
+fi
+
+## final defaults
+PHP_SCRIPT_RUNNER_VERSION="${PHPVM_PHP_VERSION:-$PHP_SCRIPT_RUNNER_VERSION}"
+PHP_SCRIPT_RUNNER_VERSION="${PHP_SCRIPT_RUNNER_VERSION:-8.0}"
 PHP_SCRIPT_RUNNER_PATH="${PHPVM_DIR}/php/php${PHP_SCRIPT_RUNNER_VERSION}/php"
+
+installPHPVM() {
+    local _PHPVM_REINSTAL="${PHPVM_REINSTAL:0}"
+    local _REPLACE=${1:-$_PHPVM_REINSTAL}
+    local __NOW_IS=$(__now)
+
+    if [ $SOURCE_BASE_DIR = $PHPVM_DIR ]; then
+        echo -e "----------------------------------";
+        echo -e " Error!";
+        echo -e " Source and target are the same!";
+        echo -e " Run '--install' from source in another path!";
+        echo -e "----------------------------------";
+        exit 8
+    fi
+
+    if [ -d "${PHPVM_DIR}" ]; then
+        if [[ "$_REPLACE" = "1" || "$_REPLACE" = "true" ]]; then
+            mv "${PHPVM_DIR}" "${PHPVM_DIR}.bkp.${__NOW_IS}"
+        else
+            echo "Already exists a PHPVM installed on '${PHPVM_DIR}'"
+            echo "If want replace/reinstall, use --reinstall param or set PHPVM_REINSTAL=1 variable an rerun."
+            echo ""
+            return 8;
+        fi
+    fi
+
+    mkdir -p "${PHPVM_DIR}";
+
+    echo -e "";
+    echo -e "Copy";
+    echo -e "From: '${SOURCE_BASE_DIR}/bin'";
+    echo -e "To: '${PHPVM_DIR}'";
+    cp -r "${SOURCE_BASE_DIR}/bin" "${PHPVM_DIR}";
+
+    echo -e "";
+    echo -e "Copy";
+    echo -e "From: '${SOURCE_BASE_DIR}/core'";
+    echo -e "Toto '${PHPVM_DIR}'";
+    cp -r "${SOURCE_BASE_DIR}/core" "${PHPVM_DIR}";
+
+    echo -e "";
+    echo -e "Copy";
+    echo -e "From: '${SOURCE_BASE_DIR}/php'";
+    echo -e "To: '${PHPVM_DIR}'";
+    cp -r "${SOURCE_BASE_DIR}/php" "${PHPVM_DIR}"
+
+    return 0;
+}
 
 getPhpVersionToUse()
 {
+    ## WIP
+    __DIR__ ./core/files/PHPVMConfigInfo phpVersion
+
     echo "";
 }
 
-echo ${PHP_SCRIPT_RUNNER_VERSION}
-echo ${PHP_SCRIPT_RUNNER_PATH}
+if [[ $1 = '--reinstall' || $1 = '--install' ]]; then
+    __TO_REPLACE=${PHPVM_REINSTAL:-0};
+
+    if [[ $1 = '--reinstall' ]]; then
+        __TO_REPLACE=1;
+    fi
+
+    installPHPVM $__TO_REPLACE
+
+    exit $?;
+fi
+
+__help_message() {
+    local _MESSAGE_TITLE="${1:-Help}";
+    echo "
+    [  ${_MESSAGE_TITLE}  ]
+
+    Usage:
+        php[?version] [PHP_CLI_COMMANDS]
+                -> Example with default version:
+                    php-phpvm php -v
+                    php-phpvm php --ini
+                    php-phpvm php --info
+                    php-phpvm php -r
+
+                -> Example with specific versions:
+                    php-phpvm php8.3 -v
+                    php-phpvm php7.4 --ini
+                    php-phpvm php8.5 --info
+                    php-phpvm php8.0 -r
+
+        Ways to define the PHP version on PHPVM:
+            1: Via environment variables:
+                PHPVM_PHP_VERSION=[MAJOR.MINOR] (main variable)
+                PHP_SCRIPT_RUNNER_VERSION=[MAJOR.MINOR] (alternative)
+
+                Example:
+                    PHPVM_PHP_VERSION=8.3
+
+                TIP: Put values on your init shell file (~/.bashrc, ~/.zshrc etc) values like:
+                export PHPVM_PHP_VERSION=8.3
+
+            2: Inline/runtime environment variables
+                PHPVM_PHP_VERSION=[MAJOR.MINOR] php [...ARGS]
+
+                NOTE: the 'php' param is required!
+
+                Example:
+                    PHPVM_PHP_VERSION=7.4 php-phpvm php -v  ## Output php7.4 version and info
+                    PHPVM_PHP_VERSION=8.3 php-phpvm php -v  ## Output php8.3 version and info
+                    PHPVM_PHP_VERSION=7.4 php-phpvm php -v  ## Output php7.4 version and info
+
+            3: Via argument:
+                php-phpvm [MAJOR.MINOR] php [...ARGS]
+
+                Example:
+                    php-phpvm php8.3 -v  ## Output php8.3 version and info
+                    php-phpvm php8.2 -v  ## Output php8.2 version and info
+
+            4: Via .phpvmrc file (WIP):
+                Just create a .phpvmrc file on your project only with the version [MAJOR.MINOR]
+
+                Example of .phpvmrc content:
+                    echo -n '8.3' > .phpvmrc
+
+                    NOTE: Now you can run, but remember: INLINE VARS has priorty to execution.
+    ";
+}
+
+if [[ -z $1 || $1 = '' || $1 = '--help' || $1 = 'help' || $1 = '-h' ]]; then
+    _MESSAGE_TITLE="Error!"
+    if [ $1 = '--help' || $1 = 'help' || $1 = '-h' ]; then
+        _MESSAGE_TITLE="Help"
+    fi
+
+    __help_message $_MESSAGE_TITLE;
+
+    if [ -z $1 ]; then
+        exit 2;
+    fi
+
+    exit 0;
+fi
+
+PHP_CMD="$1"
+shift   ## remove "php" or "phpX.X" of args
+
+if [[ "$PHP_CMD" =~ ^php((5\.6)|(7\.[0-4])|(8\.[0-5]))?$ ]]; then
+    ## if is only "php"
+    if [[ -z "${BASH_REMATCH[1]}" ]]; then
+        PHP_RUN_VERSION=$PHP_SCRIPT_RUNNER_VERSION
+    else
+        PHP_RUN_VERSION="${BASH_REMATCH[1]}"
+    fi
+else
+    echo "Invalid PHP version: ${PHP_CMD}" >&2
+    exit 1
+fi
+
+PHP_SCRIPT_RUNNER_PATH="${PHPVM_DIR}/php/php${PHP_RUN_VERSION}/php"
+
+exec "$PHP_SCRIPT_RUNNER_PATH" "$@"
+exit $?
